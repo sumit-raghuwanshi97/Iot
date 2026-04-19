@@ -51,39 +51,97 @@ const cards = [
 ];
 
 function App() {
-  const [lambda, setLambda] = useState(0.8);
+const [lambda, setLambda] = useState(0.8);
   const [mu, setMu] = useState(1.2);
   const [K, setK] = useState(10);
+
+  // =========================
+  // BASIC PARAMETER
+  // =========================
   const rho = useMemo(() => (mu > 0 ? lambda / mu : 0), [lambda, mu]);
-  
+
+  // =========================
+  // P0 (M/M/1/K)
+  // =========================
   const p0 = useMemo(() => {
-    if (rho === 1) return 1 / (K + 1);
-    const sum = Array.from({ length: K + 1 }, (_, n) => Math.pow(rho, n)).reduce((a, b) => a + b, 0);
-    return 1 / sum;
+    if (Math.abs(rho - 1) < 1e-9) return 1 / (K + 1);
+
+    return (1 - rho) / (1 - Math.pow(rho, K + 1));
   }, [rho, K]);
-  
-  const ploss = useMemo(() => p0 * Math.pow(rho, K), [p0, rho, K]);
+
+  // =========================
+  // Blocking Probability PK
+  // =========================
+  const ploss = useMemo(() => {
+    if (Math.abs(rho - 1) < 1e-9) return 1 / (K + 1);
+
+    return ((1 - rho) * Math.pow(rho, K)) / (1 - Math.pow(rho, K + 1));
+  }, [rho, K]);
+
+  // =========================
+  // Effective arrival rate
+  // =========================
   const lambdaEff = useMemo(() => lambda * (1 - ploss), [lambda, ploss]);
-  
+
+  // =========================
+  // Average system size L (correct form)
+  // =========================
   const L = useMemo(() => {
-    if (rho === 1) return K / 2;
-    const numerator = rho * (1 - (K + 1) * Math.pow(rho, K) + K * Math.pow(rho, K + 1));
-    const denominator = Math.pow(1 - rho, 2);
-    return p0 * numerator / denominator;
-  }, [p0, rho, K]);
-  
-  const Lq = useMemo(() => {
-    if (rho === 1) return (K * (K - 1)) / 2;
-    const numerator = rho * (1 - K * Math.pow(rho, K - 1) + (K - 1) * Math.pow(rho, K));
-    const denominator = Math.pow(1 - rho, 2);
-    return p0 * numerator / denominator;
-  }, [p0, rho, K]);
-  
-  const W = useMemo(() => (lambdaEff > 0 ? L / lambdaEff : null), [L, lambdaEff]);
-  const Wq = useMemo(() => (lambdaEff > 0 ? Lq / lambdaEff : null), [Lq, lambdaEff]);
-  
-  const wqMM1 = useMemo(() => (mu > lambda ? rho / (mu * (1 - rho)) : null), [rho, lambda, mu]);
-  const wqMD1 = useMemo(() => (mu > lambda ? (rho * rho) / (2 * mu * (1 - rho)) : null), [rho, lambda, mu]);
+    if (Math.abs(rho - 1) < 1e-9) return K / 2;
+
+    const numerator =
+      rho * (1 - (K + 1) * Math.pow(rho, K) + K * Math.pow(rho, K + 1));
+
+    const denominator =
+      (1 - rho) * (1 - Math.pow(rho, K + 1));
+
+    return numerator / denominator;
+  }, [rho, K]);
+
+  // =========================
+  // Average queue length Lq (correct form)
+  // =========================
+ const Lq = useMemo(() => {
+  return L - (1 - p0);
+      }, [L, p0]);
+
+  // =========================
+  // Little's Law
+  // =========================
+  const W = useMemo(
+    () => (lambdaEff > 0 ? L / lambdaEff : 0),
+    [L, lambdaEff]
+  );
+
+  const Wq = useMemo(
+    () => (lambdaEff > 0 ? Lq / lambdaEff : 0),
+    [Lq, lambdaEff]
+  );
+
+  // =========================
+  // M/M/1 (simplest λ, μ form)
+  // =========================
+
+  const wMM1 = useMemo(() => {
+    if (mu <= lambda) return Infinity;
+    return 1 / (mu - lambda);
+  }, [lambda, mu]);
+
+  const wqMM1 = useMemo(() => {
+    if (mu <= lambda) return Infinity;
+    return lambda / (mu * (mu - lambda));
+  }, [lambda, mu]);
+
+  // =========================
+  // M/D/1 (simplest form)
+  // =========================
+
+  const wqMD1 = useMemo(() => {
+    if (mu <= lambda) return Infinity;
+
+    const rhoLocal = lambda / mu;
+    return (rhoLocal * rhoLocal) / (2 * mu * (1 - rhoLocal));
+  }, [lambda, mu]);
 
   return (
     <div className="page-shell">
